@@ -1,0 +1,22 @@
+# Dev image for the Approval App frontend (Vite + React + TS).
+#
+# `npm install` runs at BUILD time so node_modules lives in the image layer.
+# At runtime, compose bind-mounts ./apps/approval-app over /app for hot reload,
+# and an ANONYMOUS volume at /app/node_modules shadows the host dir so the
+# image's installed deps survive the bind-mount.
+FROM node:24-alpine
+
+WORKDIR /app
+
+# Install deps first (layer-cached unless package.json changes).
+COPY package.json ./
+RUN npm install
+
+# Copy source (overlaid by the bind-mount at runtime; kept so the image runs
+# standalone too).
+COPY . .
+
+EXPOSE 5173
+
+# `vite --host` binds 0.0.0.0 so the published port is reachable from the host.
+CMD ["npm", "run", "dev"]

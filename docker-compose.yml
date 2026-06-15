@@ -1,0 +1,42 @@
+# Standalone compose for the Approval App frontend.
+#
+# ONE service: approval-web. It connects to the PT engine over the corporate
+# network (VPN required — PT is internal-only). The only server-side code is the
+# Vite dev-server proxy (vite.config.ts): it forwards /api/* to the PT engine
+# (same-origin → no browser CORS) and injects an M2M Bearer minted server-side
+# from AUTH_TOKEN_CLIENT_ID / AUTH_TOKEN_CLIENT_SECRET. The client_secret stays
+# in the Node process env and never reaches the browser bundle.
+#
+# Prereqs: copy .env.example -> .env and set PLATFORM_API_URL + the M2M secret.
+
+services:
+  approval-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: approval-web
+    restart: unless-stopped
+    # Vite 5's CLI reads stdin for keyboard shortcuts; in a non-interactive
+    # container stdin hits EOF and Vite exits 0 right after "ready". Keep stdin
+    # open + allocate a TTY so the dev server stays running.
+    stdin_open: true
+    tty: true
+    environment:
+      # PT platform API base (origin + /api). The proxy strips this to the origin
+      # and keeps the /api path prefix. Set in .env.
+      PLATFORM_API_URL: ${PLATFORM_API_URL:?set PLATFORM_API_URL in .env (PT engine /api base)}
+      # M2M creds for minting the runtime Bearer (scope runtimeApi). Resolved from
+      # .env — NEVER hardcoded here. The PT token TTL is short; the proxy caches +
+      # refreshes < 60s before expiry and re-mints on any 401.
+      AUTH_TOKEN_CLIENT_ID: ${AUTH_TOKEN_CLIENT_ID:-runtimeClient}
+      AUTH_TOKEN_CLIENT_SECRET: ${AUTH_TOKEN_CLIENT_SECRET:?set AUTH_TOKEN_CLIENT_SECRET in .env (PT M2M secret)}
+      # Host-published port — used for vite server.port + HMR clientPort.
+      APPROVAL_WEB_PORT: ${APPROVAL_WEB_PORT:-5173}
+    volumes:
+      # Bind-mount source for hot reload (edit src/ and the browser refreshes) …
+      - .:/app
+      # … and shadow node_modules with an anonymous volume so the image's
+      # installed deps survive the bind-mount (don't mount host node_modules).
+      - /app/node_modules
+    ports:
+      - "${APPROVAL_WEB_PORT:-5173}:5173"
