@@ -144,6 +144,11 @@ export default defineConfig({
   server: {
     host: true,
     port: WEB_PORT,
+    // Fail loudly if WEB_PORT is already taken (e.g. the docker `approval-web`
+    // container is already publishing it) instead of silently serving on the
+    // next free port — which would leave hmr.clientPort below pointing at the
+    // wrong server and produce "[vite] server connection lost" in the browser.
+    strictPort: true,
     // HMR must reach the browser through the PUBLISHED host port, not the
     // in-container 5173, so set clientPort to the host APPROVAL_WEB_PORT.
     hmr: {
